@@ -31,6 +31,7 @@ namespace Sureli_Bilgisayar_Kontrol_Uygulamasi
             btnSave = new Button();
             btnStartup = new Button();
             btnChangePassword = new Button();
+            btnAllowedHours = new Button();
             progressBar = new ProgressBar();
             lblUsed = new Label();
             lblLimit = new Label();
@@ -201,9 +202,19 @@ namespace Sureli_Bilgisayar_Kontrol_Uygulamasi
             btnChangePassword.UseVisualStyleBackColor = true;
             btnChangePassword.Click += BtnChangePassword_Click;
             //
+            // btnAllowedHours
+            //
+            btnAllowedHours.Location = new Point(12, 272);
+            btnAllowedHours.Name = "btnAllowedHours";
+            btnAllowedHours.Size = new Size(140, 28);
+            btnAllowedHours.TabIndex = 7;
+            btnAllowedHours.Text = "İzin verilen saatler";
+            btnAllowedHours.UseVisualStyleBackColor = true;
+            btnAllowedHours.Click += BtnAllowedHours_Click;
+            //
             // progressBar
             //
-            progressBar.Location = new Point(12, 280);
+            progressBar.Location = new Point(12, 306);
             progressBar.Name = "progressBar";
             progressBar.Size = new Size(420, 22);
             progressBar.Style = ProgressBarStyle.Continuous;
@@ -212,7 +223,7 @@ namespace Sureli_Bilgisayar_Kontrol_Uygulamasi
             // lblUsed
             //
             lblUsed.AutoSize = true;
-            lblUsed.Location = new Point(12, 308);
+            lblUsed.Location = new Point(12, 334);
             lblUsed.Name = "lblUsed";
             lblUsed.Size = new Size(100, 15);
             lblUsed.TabIndex = 4;
@@ -221,7 +232,7 @@ namespace Sureli_Bilgisayar_Kontrol_Uygulamasi
             // lblLimit
             //
             lblLimit.AutoSize = true;
-            lblLimit.Location = new Point(12, 326);
+            lblLimit.Location = new Point(12, 352);
             lblLimit.Name = "lblLimit";
             lblLimit.Size = new Size(80, 15);
             lblLimit.TabIndex = 5;
@@ -231,10 +242,11 @@ namespace Sureli_Bilgisayar_Kontrol_Uygulamasi
             //
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(444, 351);
+            ClientSize = new Size(444, 378);
             Controls.Add(lblLimit);
             Controls.Add(lblUsed);
             Controls.Add(progressBar);
+            Controls.Add(btnAllowedHours);
             Controls.Add(btnChangePassword);
             Controls.Add(btnStartup);
             Controls.Add(btnSave);
@@ -272,6 +284,7 @@ namespace Sureli_Bilgisayar_Kontrol_Uygulamasi
         private Button btnSave;
         private Button btnStartup;
         private Button btnChangePassword;
+        private Button btnAllowedHours;
         private ProgressBar progressBar;
         private Label lblUsed;
         private Label lblLimit;

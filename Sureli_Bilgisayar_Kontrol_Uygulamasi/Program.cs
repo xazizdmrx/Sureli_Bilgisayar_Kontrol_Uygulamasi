@@ -44,6 +44,10 @@ static class Program
             // Process zaten yok
         }
 
+        // Yönetici parolası ile kapatıldıysa yeniden başlatma
+        if (ConfigManager.ConsumeGracefulShutdownRequest())
+            return;
+
         try
         {
             var exe = Application.ExecutablePath;

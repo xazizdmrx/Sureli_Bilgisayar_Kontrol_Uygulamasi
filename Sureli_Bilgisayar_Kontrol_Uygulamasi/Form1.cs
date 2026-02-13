@@ -4,6 +4,7 @@ public partial class Form1 : Form
 {
     private LimitEngine? _engine;
     private NotifyIcon? _trayIcon;
+    private ToolStripMenuItem? _miExit;
     private System.Windows.Forms.Timer? _refreshTimer;
 
     public Form1()
@@ -30,15 +31,61 @@ public partial class Form1 : Form
         miOpen.Click += (_, _) => { Show(); WindowState = FormWindowState.Normal; BringToFront(); };
         menu.Items.Add(miOpen);
         menu.Items.Add(new ToolStripSeparator());
-        var miExit = new ToolStripMenuItem("Çıkış");
-        miExit.Click += (_, _) => Application.Exit();
-        menu.Items.Add(miExit);
+        _miExit = new ToolStripMenuItem("Çıkış");
+        _miExit.Click += (_, _) => TryExitWithPassword();
+        menu.Items.Add(_miExit);
+        var miUninstall = new ToolStripMenuItem("Uygulamayı kaldır (parola gerekir)");
+        miUninstall.Click += (_, _) => TryUninstallWithPassword();
+        menu.Items.Add(miUninstall);
         _trayIcon.ContextMenuStrip = menu;
+        UpdateTrayExitMenuText();
     }
 
     private void SetupEngine()
     {
         _engine = new LimitEngine();
+        _engine.Warning10MinLeft += OnWarning10MinLeft;
+        _engine.Warning5MinLeft += OnWarning5MinLeft;
+        _engine.Warning2MinLeft += OnWarning2MinLeft;
+        _engine.Countdown60SecStarted += OnCountdown60SecStarted;
+    }
+
+    /// <summary>Olaylar arka plan thread'inden gelir; UI thread'e alırız.</summary>
+    private void OnWarning10MinLeft()
+    {
+        if (IsDisposed) return;
+        BeginInvoke(() =>
+        {
+            MessageBox.Show("Günlük kullanım sürenizden 10 dakika kaldı.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        });
+    }
+
+    private void OnWarning5MinLeft()
+    {
+        if (IsDisposed) return;
+        BeginInvoke(() =>
+        {
+            MessageBox.Show("Günlük kullanım sürenizden 5 dakika kaldı.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        });
+    }
+
+    private void OnWarning2MinLeft()
+    {
+        if (IsDisposed) return;
+        BeginInvoke(() =>
+        {
+            MessageBox.Show("Günlük kullanım sürenizden 2 dakika kaldı.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        });
+    }
+
+    private void OnCountdown60SecStarted()
+    {
+        if (IsDisposed) return;
+        BeginInvoke(() =>
+        {
+            var countdown = new CountdownForm(_engine!);
+            countdown.Show();
+        });
     }
 
     private void StartRefreshTimer()
@@ -56,11 +103,19 @@ public partial class Form1 : Form
         txtTargetUser.Text = c.TargetUserName ?? "";
         numResetHour.Value = Math.Clamp(c.ResetHourUtc, 0, 23);
         numIdleSec.Value = Math.Clamp(c.IdleThresholdSeconds, 10, 600);
-        lblConfigPath.Text = "Config: " + ConfigManager.ConfigPath;
+        lblConfigPath.Text = "Ayarlar ve parola güvenli konumda saklanır.";
         if (AppPassword.IsSet())
-            lblAdminWarning.Text = "Ayarları kaydetmek için uygulama parolası gerekir.";
+            lblAdminWarning.Text = "Ayarları kaydetmek ve kapatmak için uygulama parolası gerekir (büyükler için).";
         else
             lblAdminWarning.Text = "İlk kayıtta uygulama parolası belirlemeniz istenecek.";
+        UpdateTrayExitMenuText();
+    }
+
+    /// <summary>Tray'deki Çıkış menü metnini parola durumuna göre günceller.</summary>
+    private void UpdateTrayExitMenuText()
+    {
+        if (_miExit != null)
+            _miExit.Text = AppPassword.IsSet() ? "Kapat (parola gerekir)" : "Çıkış";
     }
 
     private void RefreshUi()
@@ -126,6 +181,14 @@ public partial class Form1 : Form
             IdleThresholdSeconds = (int)numIdleSec.Value,
             LogDirectory = null
         };
+        var existing = ConfigManager.Load();
+        c.MondayRanges = existing.MondayRanges ?? new List<TimeRangeEntry>();
+        c.TuesdayRanges = existing.TuesdayRanges ?? new List<TimeRangeEntry>();
+        c.WednesdayRanges = existing.WednesdayRanges ?? new List<TimeRangeEntry>();
+        c.ThursdayRanges = existing.ThursdayRanges ?? new List<TimeRangeEntry>();
+        c.FridayRanges = existing.FridayRanges ?? new List<TimeRangeEntry>();
+        c.SaturdayRanges = existing.SaturdayRanges ?? new List<TimeRangeEntry>();
+        c.SundayRanges = existing.SundayRanges ?? new List<TimeRangeEntry>();
         if (ConfigManager.Save(c))
         {
             MessageBox.Show("Ayarlar kaydedildi.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -156,6 +219,27 @@ public partial class Form1 : Form
             MessageBox.Show("Parola güncellenemedi.", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
+    private void BtnAllowedHours_Click(object? sender, EventArgs e)
+    {
+        if (AppPassword.IsSet())
+        {
+            using var pwd = new PasswordDialog(setMode: false);
+            if (pwd.ShowDialog(this) != DialogResult.OK) return;
+            if (!AppPassword.Verify(pwd.EnteredPassword))
+            {
+                MessageBox.Show("Parola hatalı.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+        var config = ConfigManager.Load();
+        using var dlg = new AllowedHoursDialog(config);
+        if (dlg.ShowDialog(this) == DialogResult.OK && ConfigManager.Save(config))
+        {
+            MessageBox.Show("İzin verilen saatler kaydedildi.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            _engine?.ReloadConfigIfNeeded();
+        }
+    }
+
     private void BtnStartup_Click(object? sender, EventArgs e)
     {
         try
@@ -174,9 +258,63 @@ public partial class Form1 : Form
         }
     }
 
+    /// <summary>Çıkış için uygulama parolası ister (parola varsa); doğru ise uygulamayı kapatır. Parola yoksa doğrudan kapatır (güncelleme / ilk kurulum için).</summary>
+    private void TryExitWithPassword()
+    {
+        if (!AppPassword.IsSet())
+        {
+            ConfigManager.RequestGracefulShutdown();
+            Application.Exit();
+            return;
+        }
+        using var dlg = new PasswordDialog(setMode: false);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        if (!AppPassword.Verify(dlg.EnteredPassword))
+        {
+            MessageBox.Show("Parola hatalı. Uygulama kapatılamadı.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        ConfigManager.RequestGracefulShutdown();
+        Application.Exit();
+    }
+
+    /// <summary>Parola ile tüm verileri (config + parola klasörü) siler ve uygulamayı kapatır.</summary>
+    private void TryUninstallWithPassword()
+    {
+        if (AppPassword.IsSet())
+        {
+            using var dlg = new PasswordDialog(setMode: false);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            if (!AppPassword.Verify(dlg.EnteredPassword))
+            {
+                MessageBox.Show("Parola hatalı.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+        else
+        {
+            if (MessageBox.Show("Parola tanımlı değil. Tüm ayar ve parola verileri silinsin, uygulama kapansın mı?", "Süre Sınırlayıcı", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+        }
+        ConfigManager.RequestGracefulShutdown();
+        if (!ConfigManager.DeleteAllData())
+        {
+            MessageBox.Show("Veri klasörü silinemedi. Yönetici olarak çalıştırmayı deneyin.", "Süre Sınırlayıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        Application.Exit();
+    }
+
     private void Form1_FormClosed(object? sender, FormClosedEventArgs e)
     {
-        _engine?.Dispose();
+        if (_engine != null)
+        {
+            _engine.Warning10MinLeft -= OnWarning10MinLeft;
+            _engine.Warning5MinLeft -= OnWarning5MinLeft;
+            _engine.Warning2MinLeft -= OnWarning2MinLeft;
+            _engine.Countdown60SecStarted -= OnCountdown60SecStarted;
+            _engine.Dispose();
+        }
         _trayIcon?.Dispose();
         _refreshTimer?.Stop();
     }
